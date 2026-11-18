@@ -1,0 +1,296 @@
+{{define "index"}}
+<section class="hero">
+  <p class="eyebrow">Protocol specification · version {{.S.Version}}</p>
+  <h1>{{.S.LongName}} <span class="muted">({{.S.Name}})</span></h1>
+  <p class="lede">Every message, field and constant of IMC {{.S.Version}}: how packets are laid out on the wire, what each field means, its unit and valid range, and which messages carry which.</p>
+  <div class="actions">
+    <a class="btn primary" href="messages.html">Browse all messages</a>
+    <a class="btn" href="format.html">Message format</a>
+    {{- if .Changes}}<a class="btn" href="changes.html">Changes since {{.Changes.From}}</a>{{end}}
+    <a class="btn" href="IMC.xml" download>Download IMC.xml</a>
+  </div>
+</section>
+
+<div class="stats">
+  <a class="stat" href="messages.html"><b>{{len .S.Messages}}</b><span>messages</span></a>
+  <a class="stat" href="#categories"><b>{{len .S.Categories}}</b><span>categories</span></a>
+  <a class="stat" href="enumerations.html"><b>{{len .S.Enums}} + {{len .S.Bitfields}}</b><span>enumerations + bitfields</span></a>
+  {{- if .S.Groups}}<a class="stat" href="groups.html"><b>{{len .S.Groups}}</b><span>message groups</span></a>{{end}}
+</div>
+
+<h2 id="categories">Categories</h2>
+<div class="cards">
+{{- range .S.Categories}}
+  <a class="card" href="{{catURL .}}">
+    <span class="card-title">{{.Name}}</span>
+    <span class="card-count">{{plural (len .Messages) "message"}}</span>
+    <span class="card-list">{{range $i, $m := preview . 5}}{{if $i}}, {{end}}{{$m.Abbrev}}{{end}}{{if gt (len .Messages) 5}}, …{{end}}</span>
+  </a>
+{{- end}}
+</div>
+
+{{- if .Changes}}{{if not .Changes.Empty}}
+<h2 id="changes">Changes since {{.Changes.From}}</h2>
+<p>{{len .Changes.Added}} added, {{len .Changes.Modified}} modified ({{.Changes.WireCount}} with a new wire layout) and {{len .Changes.Removed}} removed messages. <a href="changes.html">See all changes</a>.</p>
+{{- end}}{{end}}
+
+<h2 id="about">About IMC</h2>
+<div class="prose">{{md .S.Description}}</div>
+{{end}}
+
+
+{{define "format"}}
+<p class="eyebrow">Specification</p>
+<h1>Message format</h1>
+<p class="lede">An IMC packet is a header of {{.S.HeaderSize}} bytes, the message payload, and a footer of {{.S.FooterSize}} bytes. Messages are made of the field types below, serialized one after the other with no padding.</p>
+
+<h2 id="packet"><a class="anchor" href="#packet">#</a>Packet layout</h2>
+{{template "strip" strip "Packet layout" .S.Header "header" false payload "payload" false .S.Footer "footer" false}}
+<p class="strip-legend"><span class="key header"></span>header <span class="key payload"></span>payload <span class="key footer"></span>footer</p>
+
+<h2 id="header"><a class="anchor" href="#header">#</a>Header</h2>
+<div class="prose">{{md .S.HeaderDescription}}</div>
+{{template "fieldtable" ftable .S.Header true true}}
+
+<h2 id="footer"><a class="anchor" href="#footer">#</a>Footer</h2>
+<div class="prose">{{md .S.FooterDescription}}</div>
+{{template "fieldtable" ftable .S.Footer false true}}
+
+<h2 id="types"><a class="anchor" href="#types">#</a>Field types</h2>
+<div class="prose">{{md .S.TypesDescription}}</div>
+<div class="table-wrap">
+<table class="list">
+  <thead><tr><th>Type</th><th>Size</th><th>Description</th><th>Serialization</th></tr></thead>
+  <tbody>
+  {{- range .S.Types}}
+  <tr id="type-{{.Name}}"><td><code>{{.Name}}</code></td><td class="nowrap">{{if lt .Size 0}}<span class="muted">variable</span>{{else}}{{plural .Size "byte"}}{{end}}</td><td class="prose">{{md .Description}}</td><td class="prose small">{{if .Serialization}}{{md .Serialization}}{{else}}<span class="muted">As is.</span>{{end}}</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+
+<h2 id="serialization"><a class="anchor" href="#serialization">#</a>Serialization</h2>
+<div class="prose">{{md .S.SerialDescription}}</div>
+
+<h2 id="units"><a class="anchor" href="#units">#</a>Units</h2>
+<div class="prose">{{md .S.UnitsDescription}}</div>
+<div class="table-wrap">
+<table class="list compact units">
+  <thead><tr><th>Abbreviation</th><th>Name</th></tr></thead>
+  <tbody>{{range .S.Units}}<tr><td><code>{{.Abbrev}}</code></td><td>{{.Name}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
+
+{{define "msgrows"}}
+  {{- range .}}
+  <tr data-cat="{{.Category.Slug}}"{{if .Deprecated}} class="deprecated"{{end}}>
+    <td class="c-id" data-sort="{{.ID}}">{{.ID}}</td>
+    <td><a href="{{msgURL .}}"><code class="abbrev">{{.Abbrev}}</code></a>{{if .Deprecated}} <span class="badge deprecated">deprecated</span>{{end}}{{if .Unstable}} <span class="badge unstable">unstable</span>{{end}}</td>
+    <td>{{.Name}}<div class="muted small">{{summary .Description}}</div></td>
+    <td class="nowrap"><a href="{{catURL .Category}}">{{.Category.Name}}</a></td>
+    <td class="nowrap">{{range $i, $s := .Source}}{{if $i}}, {{end}}{{$s}}{{end}}</td>
+    <td class="nowrap c-size" data-sort="{{.MinSize}}">{{if .Variable}}≥ {{.MinSize}}{{else}}{{.FixedSize}}{{end}}</td>
+  </tr>
+  {{- end}}
+{{end}}
+
+
+{{define "messages"}}
+<p class="eyebrow">Reference</p>
+<h1>All messages</h1>
+<p class="lede">The {{len .S.Messages}} messages of IMC {{.S.Version}}, by identification number. Sizes are payload sizes in bytes.</p>
+<div class="table-tools">
+  <input type="search" id="table-filter" placeholder="Filter by name, ID or description" aria-label="Filter messages" autocomplete="off">
+  <select id="table-cat" aria-label="Category">
+    <option value="">All categories</option>
+    {{- range .S.Categories}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
+  </select>
+  <span class="muted" id="table-count"></span>
+</div>
+<div class="table-wrap">
+<table class="list sortable" id="msg-table">
+  <thead><tr><th data-type="num">ID</th><th>Message</th><th>Name</th><th>Category</th><th>Source</th><th data-type="num">Size</th></tr></thead>
+  <tbody>{{template "msgrows" .List}}</tbody>
+</table>
+</div>
+{{end}}
+
+
+{{define "category"}}
+<nav class="crumbs"><a href="../index.html">IMC {{.S.Version}}</a><span>/</span>Categories</nav>
+<h1>{{.C.Name}} messages</h1>
+<p class="lede">{{plural (len .C.Messages) "message"}}.</p>
+<div class="table-wrap">
+<table class="list sortable">
+  <thead><tr><th data-type="num">ID</th><th>Message</th><th>Name</th><th>Category</th><th>Source</th><th data-type="num">Size</th></tr></thead>
+  <tbody>{{template "msgrows" .C.Messages}}</tbody>
+</table>
+</div>
+{{end}}
+
+
+{{define "message"}}
+{{- $m := .M -}}
+<nav class="crumbs"><a href="../index.html">IMC {{.S.Version}}</a><span>/</span><a href="{{catURL $m.Category}}">{{$m.Category.Name}}</a></nav>
+<header class="msg-head">
+  <h1>{{$m.Name}}</h1>
+  <div class="chips">
+    <code class="chip abbrev" title="Abbreviation">{{$m.Abbrev}}</code>
+    <span class="chip" title="Identification number ({{hex4 $m.ID}})">ID {{$m.ID}}</span>
+    {{- range $m.Flags}}<span class="badge {{.}}">{{flagName .}}</span>{{end}}
+    {{- if $m.Unstable}}<span class="badge unstable" title="This message may change">Unstable</span>{{end}}
+  </div>
+</header>
+{{- if $m.Deprecated}}<div class="callout warning"><p>This message is deprecated and should not be used in new code.</p></div>{{end}}
+
+<dl class="facts">
+  <div><dt>Payload</dt><dd>{{$m.SizeText}}</dd></div>
+  <div><dt>Packet</dt><dd>{{if $m.Variable}}≥ {{end}}{{plural .Packet "byte"}}</dd></div>
+  <div><dt>Source</dt><dd>{{if $m.Source}}{{range $i, $s := $m.Source}}{{if $i}}, {{end}}{{$s}}{{end}}{{else}}<span class="muted">unspecified</span>{{end}}</dd></div>
+  {{- if $m.UsedBy}}<div><dt>Used by</dt><dd>{{range $i, $s := $m.UsedBy}}{{if $i}}, {{end}}{{$s}}{{end}}</dd></div>{{end}}
+  <div><dt>Category</dt><dd><a href="{{catURL $m.Category}}">{{$m.Category.Name}}</a></dd></div>
+</dl>
+
+{{- with mdSelf $m.Description $m.Abbrev}}
+<div class="prose description">{{.}}</div>
+{{- end}}
+
+<h2 id="fields"><a class="anchor" href="#fields">#</a>Fields</h2>
+{{- if $m.Fields}}
+{{template "strip" strip "Payload layout" $m.Fields "payload" true}}
+{{template "fieldtable" ftable $m.Fields true false}}
+{{- else}}
+<p class="muted">This message has no fields.</p>
+{{- end}}
+
+{{- if or $m.EmbeddedIn $m.Groups}}
+<h2 id="references"><a class="anchor" href="#references">#</a>References</h2>
+{{- if $m.Groups}}
+<p>Member of {{range $i, $g := $m.Groups}}{{if $i}}, {{end}}<a href="../groups.html#{{$g.Abbrev}}"><code>{{$g.Abbrev}}</code></a>{{end}}: it can be sent where {{if eq (len $m.Groups) 1}}that group is{{else}}those groups are{{end}} expected.</p>
+{{- end}}
+{{- if .Embedded}}
+<p>Carried inline by:</p>
+<ul class="refs">
+{{- range .Embedded}}
+  <li><a href="{{.URL}}"><code>{{.Ref.Msg.Abbrev}}.{{.Ref.Field.Abbrev}}</code></a> <span class="muted">{{.Ref.Field.Type}}{{with .Ref.Via}} · via {{.Abbrev}}{{end}}</span></li>
+{{- end}}
+</ul>
+{{- end}}
+{{- end}}
+
+<nav class="pager">
+  {{- with .Prev}}<a class="prev" href="{{msgURL .}}"><span>Previous</span><code>{{.Abbrev}}</code></a>{{else}}<span></span>{{end}}
+  {{- with .Next}}<a class="next" href="{{msgURL .}}"><span>Next</span><code>{{.Abbrev}}</code></a>{{end}}
+</nav>
+{{end}}
+
+
+{{define "deftable"}}
+<section class="def" id="{{.Abbrev}}">
+  <h3><a class="anchor" href="#{{.Abbrev}}">#</a><code>{{.Abbrev}}</code> <span class="muted">{{.Name}}</span></h3>
+  <p class="small muted">{{if .Prefix}}Constants prefixed <code>{{.Prefix}}_</code>. {{end}}{{if .UsedBy}}Used by {{plural (len .UsedBy) "field"}}.{{else}}Not used by any field.{{end}}</p>
+  <div class="table-wrap">
+  <table class="list compact">
+    <thead><tr><th>Value</th><th>Constant</th><th>Name</th></tr></thead>
+    <tbody>{{range .Values}}<tr><td><code>{{.ID}}</code></td><td><code>{{const $.Prefix .Abbrev}}</code></td><td>{{.Name}}{{with md .Description}}<div class="prose small">{{.}}</div>{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{- if .UsedBy}}
+  <details class="usedby"><summary>Fields using {{.Abbrev}}</summary>
+    <ul class="refs inline">{{range .UsedBy}}<li><a href="{{refURL .}}"><code>{{.Msg.Abbrev}}.{{.Field.Abbrev}}</code></a></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</section>
+{{end}}
+
+
+{{define "enumerations"}}
+<p class="eyebrow">Reference</p>
+<h1>Enumerations and bitfields</h1>
+<p class="lede">Value sets shared by several fields. Fields that define their own values list them in place, on the message page.</p>
+<div class="toc">
+  <div><h4>Enumerations</h4><ul>{{range .S.Enums}}<li><a href="#{{.Abbrev}}">{{.Abbrev}}</a></li>{{end}}</ul></div>
+  <div><h4>Bitfields</h4><ul>{{range .S.Bitfields}}<li><a href="#{{.Abbrev}}">{{.Abbrev}}</a></li>{{end}}</ul></div>
+</div>
+<h2 id="enumerations">Enumerations</h2>
+{{range .S.Enums}}{{template "deftable" .}}{{end}}
+<h2 id="bitfields">Bitfields</h2>
+{{range .S.Bitfields}}{{template "deftable" .}}{{end}}
+{{end}}
+
+
+{{define "groups"}}
+<p class="eyebrow">Reference</p>
+<h1>Message groups</h1>
+<p class="lede">A field whose message type is a group accepts any member of the group.</p>
+{{- range .S.Groups}}
+<section class="def" id="{{.Abbrev}}">
+  <h2><a class="anchor" href="#{{.Abbrev}}">#</a><code>{{.Abbrev}}</code>{{if ne .Name .Abbrev}} <span class="muted">{{.Name}}</span>{{end}}</h2>
+  <p class="small muted">{{plural (len .Members) "member"}}{{if .UsedBy}}. Accepted by {{range $i, $r := .UsedBy}}{{if $i}}, {{end}}<a href="{{refURL $r}}"><code>{{$r.Msg.Abbrev}}.{{$r.Field.Abbrev}}</code></a>{{end}}{{end}}.</p>
+  <div class="table-wrap">
+  <table class="list compact">
+    <thead><tr><th>ID</th><th>Message</th><th>Description</th></tr></thead>
+    <tbody>{{range .Members}}<tr><td>{{.ID}}</td><td><a href="{{msgURL .}}"><code>{{.Abbrev}}</code></a></td><td class="small">{{summary .Description}}</td></tr>{{end}}
+    {{- range .Missing}}<tr><td class="muted">–</td><td><code>{{.}}</code></td><td class="small muted">Not defined in this version.</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{- end}}
+{{end}}
+
+
+{{define "changes"}}
+<p class="eyebrow">Release notes</p>
+<h1>Changes</h1>
+{{- with .Changes}}
+<p class="lede">What changed in IMC {{$.S.Version}} since {{.From}}, computed from the two IMC.xml files.</p>
+{{- if .Empty}}
+<p>No differences in messages, fields or values.</p>
+{{- else}}
+<div class="stats">
+  {{if .Added}}<a class="stat" href="#added">{{else}}<div class="stat">{{end}}<b>{{len .Added}}</b><span>added</span>{{if .Added}}</a>{{else}}</div>{{end}}
+  {{if .Modified}}<a class="stat" href="#modified">{{else}}<div class="stat">{{end}}<b>{{len .Modified}}</b><span>modified</span>{{if .Modified}}</a>{{else}}</div>{{end}}
+  {{if .WireCount}}<a class="stat" href="#modified">{{else}}<div class="stat">{{end}}<b>{{.WireCount}}</b><span>new wire layout</span>{{if .WireCount}}</a>{{else}}</div>{{end}}
+  {{if .Removed}}<a class="stat" href="#removed">{{else}}<div class="stat">{{end}}<b>{{len .Removed}}</b><span>removed</span>{{if .Removed}}</a>{{else}}</div>{{end}}
+</div>
+{{- if .Header}}<div class="callout warning"><p>The packet header or footer changed: this version cannot talk to {{.From}}.</p></div>{{end}}
+{{- if .Added}}
+<h2 id="added">Added messages</h2>
+<div class="table-wrap"><table class="list compact">
+  <thead><tr><th>ID</th><th>Message</th><th>Category</th><th>Description</th></tr></thead>
+  <tbody>{{range .Added}}<tr><td>{{.ID}}</td><td><a href="{{msgURL .}}"><code>{{.Abbrev}}</code></a></td><td class="nowrap">{{.Category.Name}}</td><td class="small">{{summary .Description}}</td></tr>{{end}}</tbody>
+</table></div>
+{{- end}}
+{{- if .Modified}}
+<h2 id="modified">Modified messages</h2>
+<p class="small muted">Messages marked <span class="badge wire">wire</span> changed their identification number or their fields' order or types: peers on {{.From}} cannot decode them.</p>
+{{- range .Modified}}
+<section class="change">
+  <h3><a href="{{msgURL .Msg}}"><code>{{.Msg.Abbrev}}</code></a> <span class="muted small">#{{.Msg.ID}}</span>{{if .Wire}} <span class="badge wire">wire</span>{{end}}</h3>
+  <ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>
+</section>
+{{- end}}
+{{- end}}
+{{- if .Removed}}
+<h2 id="removed">Removed messages</h2>
+<div class="table-wrap"><table class="list compact">
+  <thead><tr><th>ID</th><th>Message</th><th>Name</th></tr></thead>
+  <tbody>{{range .Removed}}<tr><td>{{.ID}}</td><td><code>{{.Abbrev}}</code></td><td>{{.Name}}</td></tr>{{end}}</tbody>
+</table></div>
+{{- end}}
+{{- if .Defs}}
+<h2 id="definitions">Enumerations and bitfields</h2>
+{{- range .Defs}}
+<section class="change">
+  <h3><a href="enumerations.html#{{.Def.Abbrev}}"><code>{{.Def.Abbrev}}</code></a>{{if .Added}} <span class="badge new">new</span>{{end}}</h3>
+  {{- if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>
+{{- end}}
+{{- end}}
+{{- end}}
+{{- else}}
+<p class="lede">No earlier version was available to compare with.</p>
+{{- end}}
+{{end}}

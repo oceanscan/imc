@@ -18,15 +18,18 @@ validate:
 	@xmllint -noout -schema $(XSD) $(XML)
 
 doc:
-	@echo "* Generating documentation..."
-	@python doc/generate.py --commit HEAD
+	@echo "* Generating documentation in doc/reference..."
+	@cd doc && go run . -repo ..
 
 doc-versions:
-	@echo "* Generating versioned documentation for all tags..."
-	@python doc/generate.py --commit HEAD --build-versions
+	@echo "* Generating documentation of the working tree and every tag in doc/reference..."
+	@cd doc && go run . -repo .. -versions
+
+doc-test:
+	@cd doc && go vet . && go test .
 
 clean:
-	@echo "* Cleaning sources..."
-	@$(RM) -rf doc/__pycache__ doc/reference
+	@echo "* Cleaning documentation..."
+	@$(RM) -rf doc/reference
 
-.PHONY: validate doc doc-versions clean
+.PHONY: validate doc doc-versions doc-test clean

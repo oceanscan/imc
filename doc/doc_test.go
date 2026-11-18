@@ -1,0 +1,120 @@
+// Copyright 2025 OceanScan - Marine Systems & Technology, Lda.
+
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func loadSpec(t *testing.T) *Spec {
+	t.Helper()
+	data, err := os.ReadFile("../IMC.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSizes(t *testing.T) {
+	s := loadSpec(t)
+	if got := s.HeaderSize(); got != 20 {
+		t.Errorf("header size = %d, want 20", got)
+	}
+	if got := s.FooterSize(); got != 2 {
+		t.Errorf("footer size = %d, want 2", got)
+	}
+	es := s.Message("EstimatedState")
+	if es == nil || es.Variable || es.FixedSize != 88 {
+		t.Errorf("EstimatedState: %+v, want a fixed payload of 88 bytes", es)
+	}
+	pc := s.Message("PlanControl")
+	if pc == nil || !pc.Variable || pc.MinSize != 12 {
+		t.Fatalf("PlanControl: want a variable payload of at least 12 bytes")
+	}
+	if f := pc.Fields[4]; f.Abbrev != "flags" || f.Offset != Variable {
+		t.Errorf("PlanControl.flags offset = %d, want variable", f.Offset)
+	}
+}
+
+func TestReferences(t *testing.T) {
+	s := loadSpec(t)
+	found := false
+	for _, r := range s.Message("BeamConfig").EmbeddedIn {
+		if r.Msg.Abbrev == "SonarData" && r.Field.Abbrev == "beam_config" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("BeamConfig is not listed as carried by SonarData.beam_config")
+	}
+	if g := s.Group("Maneuver"); g == nil || len(g.Members) == 0 || len(g.Missing) != 0 {
+		t.Errorf("Maneuver group: %+v", g)
+	}
+	for _, m := range s.Messages {
+		for _, f := range m.Fields {
+			if (f.Kind == "enum" || f.Kind == "bitfield") && len(f.Values) == 0 && f.Def == nil {
+				t.Errorf("%s.%s: %s without values", m.Abbrev, f.Abbrev, f.Kind)
+			}
+		}
+	}
+}
+
+func TestMarkup(t *testing.T) {
+	r := &Markup{
+		Link: func(n string) string {
+			if n == "PlanSpecification" {
+				return "messages/PlanSpecification.html"
+			}
+			return ""
+		},
+		Image: func(n string) string { return "images/" + n },
+	}
+	cases := map[string]string{
+		"See :ref:`PlanSpecification`.":                         `<a class="xref" href="messages/PlanSpecification.html"><code>PlanSpecification</code></a>`,
+		"Sends a PlanSpecification back.":                       `<a class="xref" href="messages/PlanSpecification.html">PlanSpecification</a>`,
+		"The *op* field, a**b, 2 * 3 * 4.":                      `The <em>op</em> field, a**b, 2 * 3 * 4.`,
+		"**Sidescan:**":                                         `<strong>Sidescan:</strong>`,
+		"Go to https://github.com/lsts/imc.":                    `<a href="https://github.com/lsts/imc" rel="noopener">https://github.com/lsts/imc</a>.`,
+		"- one\n- two\n  more":                                  `<ul><li>one</li><li>two more</li></ul>`,
+		"1. a\n2. b":                                            `<ol><li>a</li><li>b</li></ol>`,
+		".. figure:: ../images/x.png\n   :align: center":        `<img src="images/x.png"`,
+		"+---+---+\n| a | b |\n+===+===+\n| 1 | 2 |\n+---+---+": `<thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody>`,
+		".. code-block:: python\n   :linenos:\n\n   x = a & b":  `<pre class="code"><code>x = a &amp; b</code></pre>`,
+	}
+	for in, want := range cases {
+		if got := string(r.Render(in)); !strings.Contains(got, want) {
+			t.Errorf("Render(%q)\n got: %s\nwant: …%s…", in, got, want)
+		}
+	}
+}
+
+func TestSummary(t *testing.T) {
+	if got := Summary("\n   Plan control request/reply. More text.\n"); got != "Plan control request/reply." {
+		t.Errorf("Summary = %q", got)
+	}
+}
+
+func TestVersionOrder(t *testing.T) {
+	order := []string{"imc-5.2.0", "imc-5.4.0-rc1", "imc-5.4.0", "imc-5.4.2", "imc-5.4.10", "imc-5.5.4.8", "imc-5.5.11"}
+	for i := 0; i+1 < len(order); i++ {
+		if !versionLess(order[i], order[i+1]) || versionLess(order[i+1], order[i]) {
+			t.Errorf("want %s < %s", order[i], order[i+1])
+		}
+	}
+	if safeID("../x") || safeID("a/b") || !safeID("imc-5.4.0-rc1") {
+		t.Error("safeID")
+	}
+}
+
+func TestDiff(t *testing.T) {
+	s := loadSpec(t)
+	if c := Diff(s, s, "same"); !c.Empty() {
+		t.Errorf("a version differs from itself: %+v", c)
+	}
+}
