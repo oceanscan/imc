@@ -1,0 +1,130 @@
+# Validates IMC.xml on every push and pull request. When a release is tagged
+# (imc-X.Y.Z), it also publishes the documentation of every release to
+# https://imc.omst.pt, with the newest release as "Current".
+#
+# Publishing uses the "imc-docs" environment, which only imc-* tags may use. It
+# holds an SSH key that can only rsync into the site folder on the server; see
+# .github/setup-docs-deploy.sh. To republish by hand, run this workflow from the
+# Actions tab and pick a release tag in "Use workflow from".
+name: IMC
+
+on:
+  push:
+    branches: ['**']
+    tags: ['imc-*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate IMC.xml
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doc/go.mod
+          cache: false
+
+      - name: Install xmllint
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils
+
+      - name: IMC.xml is well formed and follows IMC.xsd
+        run: |
+          xmllint --noout IMC.xml
+          xmllint --noout --schema IMC.xsd IMC.xml
+
+      # Needs w3.org, which may throttle CI runners: report, but do not fail.
+      - name: IMC.xsd follows the W3C XML Schema
+        continue-on-error: true
+        run: xmllint --noout --schema http://www.w3.org/2001/XMLSchema.xsd IMC.xsd
+
+      - name: Messages, fields and references are consistent
+        working-directory: doc
+        run: go run . -check -xml ../IMC.xml
+
+      - name: The release tag matches the version in IMC.xml
+        if: startsWith(github.ref, 'refs/tags/imc-')
+        run: |
+          version=$(xmllint --xpath 'string(/messages/@version)' IMC.xml)
+          if [ "imc-$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error file=IMC.xml::IMC.xml says version $version, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Documentation generator tests
+        working-directory: doc
+        run: go vet . && go test .
+
+      - name: Documentation builds
+        working-directory: doc
+        run: go run . -repo .. -out "$RUNNER_TEMP/site" -compare none
+
+  publish:
+    name: Publish to imc.omst.pt
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/imc-') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    environment:
+      name: imc-docs
+      url: https://imc.omst.pt
+    concurrency:
+      group: imc-docs
+      cancel-in-progress: false
+    env:
+      DOCS_HOST: ${{ vars.DOCS_HOST }}
+      DOCS_USER: ${{ vars.DOCS_USER }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every tag is documented
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doc/go.mod
+          cache: false
+
+      # Built from this commit: older releases predate the generator.
+      - name: Build the generator
+        working-directory: doc
+        run: go build -o "$RUNNER_TEMP/imcdoc" .
+
+      - name: Check out the newest release
+        run: |
+          latest=$(git -c versionsort.suffix=-rc tag --list 'imc-*' --sort=-version:refname | head -n1)
+          echo "Newest release: $latest"
+          git checkout --quiet --detach "$latest"
+          echo "LATEST=$latest" >> "$GITHUB_ENV"
+
+      - name: Build the documentation of every release
+        run: '"$RUNNER_TEMP/imcdoc" -repo . -versions -out "$RUNNER_TEMP/site"'
+
+      - name: Install the deploy key
+        env:
+          DOCS_SSH_KEY: ${{ secrets.DOCS_SSH_KEY }}
+          DOCS_KNOWN_HOSTS: ${{ vars.DOCS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DOCS_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DOCS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The key is confined to the site folder by rrsync on the server.
+      - name: Upload
+        run: |
+          rsync -a --delete --delay-updates --stats -e "ssh -o BatchMode=yes" \
+            "$RUNNER_TEMP/site/" "$DOCS_USER@$DOCS_HOST:./" | grep -E '^(Number of|Total transferred)'
+
+      - name: Check the live site
+        run: |
+          sleep 2
+          curl -fsS https://imc.omst.pt/current/version.json | grep -q "\"ref\": \"$LATEST\"" \
+            || { echo "::error::imc.omst.pt does not show $LATEST as the current version"; exit 1; }
+          echo "https://imc.omst.pt shows $LATEST" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

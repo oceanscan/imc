@@ -118,3 +118,50 @@ func TestDiff(t *testing.T) {
 		t.Errorf("a version differs from itself: %+v", c)
 	}
 }
+
+func TestCheck(t *testing.T) {
+	if issues := Check(loadSpec(t)); len(issues) > 0 {
+		t.Errorf("IMC.xml has %d issues, first: %s", len(issues), issues[0])
+	}
+
+	const bad = `<messages version="1.0">
+  <types><type name="uint8_t" size="1"/><type name="message"/></types>
+  <units><unit abbrev="m" name="Meter"/></units>
+  <flags><flag abbrev="periodic" name="Periodic"/></flags>
+  <enumerations><def name="Z" abbrev="Z" prefix="Z"><value id="0" abbrev="A" name="A"/><value id="0" abbrev="B" name="B"/></def></enumerations>
+  <message-groups><message-group name="G" abbrev="G"><message-type abbrev="Ghost"/></message-group></message-groups>
+  <message id="1" name="One" abbrev="One" flags="bogus">
+    <field name="A" abbrev="a" type="uint8_t" unit="furlong" min="5" max="1"/>
+    <field name="A again" abbrev="a" type="uint9_t"/>
+    <field name="Inner" abbrev="inner" type="message" message-type="Nothing"/>
+    <field name="E" abbrev="e" type="uint8_t" unit="Enumerated" enum-def="Missing"/>
+  </message>
+  <message id="1" name="Two" abbrev="One"/>
+</messages>`
+	s, err := Parse([]byte(bad))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, i := range Check(s) {
+		got = append(got, i.String())
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{
+		`error: message One (1): unknown flag "bogus"`,
+		`warning: message One (1) field a: unit "furlong" is not in the list of units`,
+		`error: message One (1) field a: min 5 is greater than max 1`,
+		`error: message One (1) field a: abbreviation used by another field`,
+		`error: message One (1) field a: unknown type "uint9_t"`,
+		`error: message One (1) field inner: message-type "Nothing" is neither`,
+		`error: message One (1) field e: enum without values`,
+		`error: message One (1): identification number already used by One`,
+		`error: message One (1): abbreviation used by another message`,
+		`error: enum Z: value B: id 0 already used by A`,
+		`error: message group G: member Ghost is not a message`,
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing issue %q in:\n%s", want, all)
+		}
+	}
+}

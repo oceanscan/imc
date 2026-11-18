@@ -4,6 +4,8 @@ IMC: Intermodule Communication API
 `IMC.xml` defines the messages of the protocol; `IMC.xsd` is its schema.
 
     make validate        # check IMC.xml against IMC.xsd (needs xmllint)
+    make check           # check what the schema cannot: duplicated IDs, unknown types,
+                         # enumerations, units and message types (needs Go)
 
 Documentation
 -------------
@@ -28,3 +30,17 @@ Descriptions in `IMC.xml` may use paragraphs, `-` and `1.` lists, `# headings`,
 `*emphasis*`, `**strong**`, ``` ``literals`` ```, `` :ref:`Message` ``, grid
 tables and the `.. figure::` and `.. code-block::` directives; images are taken
 from `doc/images`. CamelCase names of messages become links.
+
+Continuous integration
+----------------------
+
+`.github/workflows/imc.yml` runs `make validate`, `make check` and the
+generator's tests on every push and pull request. When a release tag
+`imc-X.Y.Z` is pushed, it also checks that `IMC.xml` says version `X.Y.Z`, and
+publishes the documentation of every release to https://imc.omst.pt, with the
+newest release as "Current". To republish by hand, run the workflow from the
+Actions tab with a release tag selected.
+
+Publishing uses the `imc-docs` environment of the GitHub repository, which only
+`imc-*` tags may use. Its SSH key can only write into the site folder on the
+server. `.github/setup-docs-deploy.sh` creates it, and rotates it when run again.

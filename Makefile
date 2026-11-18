@@ -25,6 +25,9 @@ doc-versions:
 	@echo "* Generating documentation of the working tree and every tag in doc/reference..."
 	@cd doc && go run . -repo .. -versions
 
+check:
+	@cd doc && go run . -check -xml ../IMC.xml
+
 doc-test:
 	@cd doc && go vet . && go test .
 
@@ -32,4 +35,4 @@ clean:
 	@echo "* Cleaning documentation..."
 	@$(RM) -rf doc/reference
 
-.PHONY: validate doc doc-versions doc-test clean
+.PHONY: validate check doc doc-versions doc-test clean

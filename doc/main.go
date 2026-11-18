@@ -30,7 +30,8 @@ func main() {
 	xmlPath := flag.String("xml", "", "IMC.xml to document (default REPO/IMC.xml)")
 	out := flag.String("out", "", "output folder (default REPO/doc/reference)")
 	versions := flag.Bool("versions", false, "also document every git tag")
-	compare := flag.String("compare", "", "tag to list changes against (default: the latest tag; \"none\" to skip)")
+	compare := flag.String("compare", "", "tag to list changes against (default: the tag before HEAD; \"none\" to skip)")
+	check := flag.Bool("check", false, "only check IMC.xml for errors the schema cannot catch, and exit")
 	flag.Parse()
 
 	if *xmlPath == "" {
@@ -38,6 +39,9 @@ func main() {
 	}
 	if *out == "" {
 		*out = filepath.Join(*repo, "doc", "reference")
+	}
+	if *check {
+		os.Exit(runCheck(*xmlPath))
 	}
 	if err := run(*repo, *xmlPath, *out, *versions, *compare); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -69,6 +73,10 @@ func run(repo, xmlPath, out string, all bool, compare string) error {
 		cur.meta.Commit = c
 		if st, err := git(repo, "status", "--porcelain", "--", "IMC.xml"); err == nil && st != "" {
 			cur.meta.Commit += "+"
+		} else if tag, err := git(repo, "describe", "--tags", "--exact-match", "HEAD"); err == nil {
+			// A release: name it after its tag.
+			cur.meta.Ref = tag
+			cur.meta.Date, _ = git(repo, "log", "-1", "--format=%cs", "HEAD")
 		}
 	}
 
@@ -92,10 +100,15 @@ func run(repo, xmlPath, out string, all bool, compare string) error {
 	}
 
 	// The version the working tree is compared with: the -compare tag, else the
-	// nearest tag HEAD descends from, else the newest tag.
+	// nearest tag HEAD descends from (before HEAD's own tag, for a release),
+	// else the newest tag.
 	base := compare
 	if base == "" {
-		if t, err := git(repo, "describe", "--tags", "--abbrev=0", "HEAD"); err == nil {
+		from := "HEAD"
+		if cur.meta.Ref != "working tree" {
+			from = "HEAD^"
+		}
+		if t, err := git(repo, "describe", "--tags", "--abbrev=0", from); err == nil {
 			base = t
 		} else if len(tags) > 0 {
 			base = tags[0]
