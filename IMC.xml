@@ -12,7 +12,7 @@
           xsi:noNamespaceSchemaLocation="IMC.xsd"
           name="IMC"
           long-name="Inter Module Communication"
-          version="5.5.11">
+          version="5.5.12">
 
   <description>
     This document describes the Inter Module Communication (IMC) protocol (originally developed by
@@ -10538,6 +10538,42 @@
     <field name="Value" abbrev="value" type="fp32_t" unit="m">
       <description>
         The actual range. Negative values denote invalid measurements.
+      </description>
+    </field>
+  </message>
+
+  <message id="824" name="UamRxRangeExtended" abbrev="UamRxRangeExtended" source="vehicle" category="Acoustic Communication">
+    <description>
+      Acoustic range measurement with its kind and accuracy, for drivers
+      that can estimate how good a range is (e.g. one-way travel time
+      ranges, whose error depends on the clocks of both systems).
+    </description>
+    <field name="Sequence Id" abbrev="seq" type="uint16_t">
+      <description>
+        The sequence identifier of the ranging request or broadcast.
+      </description>
+    </field>
+    <field name="System" abbrev="sys" type="plaintext">
+      <description>
+        The canonical name of the ranged system.
+      </description>
+    </field>
+    <field name="Type" abbrev="type" type="uint8_t" unit="Enumerated" prefix="RT">
+      <description>
+        How the range was measured.
+      </description>
+      <value id="0" name="Two-Way Travel Time" abbrev="TWO_WAY"/>
+      <value id="1" name="One-Way Travel Time" abbrev="ONE_WAY"/>
+    </field>
+    <field name="Value" abbrev="value" type="fp32_t" unit="m">
+      <description>
+        The actual range. Negative values denote invalid measurements.
+      </description>
+    </field>
+    <field name="Accuracy" abbrev="accuracy" type="fp32_t" unit="m">
+      <description>
+        Standard deviation (1 sigma) of the range. Zero or negative when
+        unknown.
       </description>
     </field>
   </message>
